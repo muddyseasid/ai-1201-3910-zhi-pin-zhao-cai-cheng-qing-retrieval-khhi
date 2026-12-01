@@ -29,6 +29,23 @@ def demonstration(sample_root, degraded=False):
         request = read(sample_root/'request.json')
         initial = desk.find(request)
         report = {'publication': clean, 'decision': initial}
+        # 班次回放：窗口对初始便笺中的一条误答片段登记反馈，同一问题再问时该片段被拦截，
+        # 同篇其他片段与其他文档仍可使用。
+        if initial.get('citations'):
+            flagged = next((cite for cite in initial['citations']
+                            if cite['document'] == 'first' and cite['start'] == 12),
+                           initial['citations'][min(1, len(initial['citations']) - 1)])
+            feedback = {'event': 'clause-misanswer',
+                        'run': request.get('request_id') or 'demo-run',
+                        'epoch': clean['epoch'], 'at': request.get('at', 0) + 100, 'failed': True,
+                        'clause': {name: flagged[name] for name in
+                                   ('document', 'revision', 'start', 'end', 'digest', 'quote')}}
+            feedback_record = desk.receipts.record_outcome(feedback)
+            reask = desk.find({**request, 'request_id': f"{request.get('request_id', 'demo')}-feedback-reask"})
+            report['clause_feedback'] = {'recorded': feedback_record,
+                                         'flagged': {name: flagged[name] for name in
+                                                     ('document', 'revision', 'start', 'end', 'digest')},
+                                         'reask': reask}
         detail = read(sample_root/'operator_checks.json')
         for mode in ('accept', 'deny'):
             extra = request.get('facets',{}) | detail[mode]
@@ -51,12 +68,14 @@ def parser():
         'rollback': '激活历史版本',
         'hold': '冻结或解除冻结',
         'outcome': '记录后续结果',
-        **{'citation':'复核当前权限和版本下的原文引注'},
+        'block': '直接登记条款片段拦截标记',
+        **{'citation': '复核当前权限和版本下的原文引注'},
     }.items():
         command = sub.add_parser(op, help=brief)
         command.add_argument('payload', help='JSON 文件或 -（从标准输入读取）')
     sub.add_parser('status', help='查看当前激活代际')
     sub.add_parser('activity', help='查看版本切换和决定汇总')
+    sub.add_parser('blocks', help='查看条款拦截标记与解析状态')
     trial = sub.add_parser('demo', help='在临时库重放样本')
     trial.add_argument('--degraded', action='store_true')
     trial.add_argument('--samples', type=Path, default=SAMPLES)
@@ -83,11 +102,16 @@ def main(argv=None):
             desk = Desk(options.state)
             calls = {'answer-tender': desk.find, 'publish': desk.catalog.promote,
                      'rollback': desk.catalog.restore, 'hold': desk.catalog.hold,
-                     'outcome': desk.receipts.record_outcome, 'citation': desk.citation}
+                     'outcome': desk.receipts.record_outcome, 'block': desk.record_block,
+                     'citation': desk.citation}
             if options.operation in calls:
                 result = calls[options.operation](read(options.payload))
+            elif options.operation == 'status':
+                result = desk.status()
+            elif options.operation == 'blocks':
+                result = desk.blocks()
             else:
-                result = desk.status() if options.operation == 'status' else desk.activity()
+                result = desk.activity()
         print(json.dumps(result, ensure_ascii=False, indent=2, allow_nan=False))
         return 0
     except (OSError, ValueError) as error:

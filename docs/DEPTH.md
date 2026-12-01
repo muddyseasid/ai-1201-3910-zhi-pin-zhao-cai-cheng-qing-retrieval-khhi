@@ -14,6 +14,7 @@
 | M5 addendum_citations | 从现行可见句段提取原文，保留修订号、字符跨度与引用摘要 | `POST /answer-tender` | `src/tenderloom/addendum_citations/contracts.py` `src/tenderloom/addendum_citations/quotes.py` `src/tenderloom/addendum_citations/service.py` | `tests/test_addendum_citations.py` |
 | M6 clarification_log | 记录决定与后续结果，按窗口查阅去重后的观测 | `GET /activity` | `src/tenderloom/clarification_log/contracts.py`  `src/tenderloom/clarification_log/service.py` | `tests/test_clarification_log.py` |
 | M7 amendment_chain | 按批次和生效时间解析补遗替换链，保留当前公开条款 | `POST /answer-tender` | `src/tenderloom/amendment_chain/contracts.py` `src/tenderloom/amendment_chain/amendment_chain_rules.py` | `tests/test_amendment_chain.py` |
+| M8 clause_feedback | 把误答反馈落实为片段拦截标记：同问题剔除、跨改版按原文摘要继承、重试幂等、拦截可见 | `POST /outcomes` `GET /blocks` `POST /clause-feedback` | `src/tenderloom/clause_feedback/contracts.py` `src/tenderloom/clause_feedback/projection.py` `src/tenderloom/clarification_log/service.py` | `tests/test_clause_feedback_regression.py` |
 
 ## 边界回归
 
@@ -27,5 +28,9 @@
 | TRAP-45 | 中文引文段落保留原文字符边界 | `src/tenderloom/tender_passages/service.py` | `tests/test_tender_passages.py::TestRetrieval::test_excerpt_has_original_offsets` |
 | TRAP-53 | 加入其他候选不改变已存在候选的信号 | `src/tenderloom/notice_freshness/service.py` | `tests/test_notice_freshness.py::TestSignal::test_candidate_invariance_in_mixed_batch` |
 | TRAP-54 | 修改字典后下游不复用上一份索引 | `src/tenderloom/tender_passages/service.py` | `tests/test_tender_passages.py::TestRetrieval::test_upstream_dictionary_replacement` |
+| TRAP-55 | 反馈只记到决定层面，同问题再问被指认片段仍回流 | `src/tenderloom/clause_feedback/projection.py` | `tests/test_clause_feedback_regression.py::TestClauseFeedback::test_identified_fragment_leaves_memo_but_siblings_remain` |
+| TRAP-56 | 补遗改版后旧标记按修订号整体继承或全部失效 | `src/tenderloom/clause_feedback/contracts.py` | `tests/test_clause_feedback_regression.py::TestClauseFeedback::test_unchanged_text_carries_mark_to_new_revision_but_changed_text_does_not` |
+| TRAP-57 | 反馈或请求重试重复写入拦截 | `src/tenderloom/clarification_log/service.py` | `tests/test_clause_feedback_regression.py::TestClauseFeedback::test_retrying_feedback_and_request_adds_no_blocks` |
+| TRAP-58 | 拦截后只留可用条款，却看不出哪条因何被拦 | `src/tenderloom/clause_feedback/projection.py` | `tests/test_clause_feedback_regression.py::TestClauseFeedbackHttp::test_http_feedback_then_reask_and_blocks_view` |
 
-发布安装同一个版本的索引、信号、限制与排序策略。服务以一次读取获得内容和实时限制，每张回执记录使用的版本与激活代际。
+发布安装同一个版本的索引、信号、限制与排序策略。服务以一次读取获得内容和实时限制，每张回执记录使用的版本与激活代际。条款拦截标记随回执库持久化，重查时按当前内容投影：反馈只写一次标记，裁决只读。

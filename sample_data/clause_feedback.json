@@ -1,0 +1,16 @@
+{
+  "event": "clause-misanswer",
+  "run": "day-shift",
+  "epoch": 1,
+  "at": 12100,
+  "failed": true,
+  "clause": {
+    "document": "first",
+    "revision": 1,
+    "start": 12,
+    "end": 33,
+    "digest": "a02ef60957d98a05f5a0e7a78f6cc0629c4a1b164a3697d6e73d5615c0c234dd",
+    "quote": "对色样必须在指定光源下与封存色卡逐片比对。",
+    "reason": "operator-identified wrong clause"
+  }
+}

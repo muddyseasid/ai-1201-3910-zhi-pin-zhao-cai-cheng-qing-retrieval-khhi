@@ -16,12 +16,16 @@ POSTS = {
     INTAKE: ('Run the 织品招采澄清检索 decision', 'find'),
     '/funnel': ('Aggregate outcomes in rolling windows', 'funnel'),
     '/outcomes': ('Record the observed result of a decision', 'outcome'),
+    '/clause-feedback': ('Record clause-level misanswer feedback and block the fragment', 'outcome'),
+    '/blocks': ('Register a clause interception marker', 'block'),
+    '/feedback': ('Record clause feedback or register a block', 'block'),
     **{'/citation': ('Resolve a visible current extract', 'citation')},
 }
 GETS = {
     '/healthz': 'Process state and active generation',
     '/routes': 'Route directory',
     '/activity': 'Local operator release journal and decision totals',
+    '/blocks': 'Clause interception markers and their resolution status',
 }
 MAX_BODY = 2 * 1024 * 1024
 LOG = logging.getLogger(__name__)
@@ -29,7 +33,8 @@ LOG = logging.getLogger(__name__)
 
 def post_actions(desk):
     routes = {'publish': desk.catalog.promote, 'rollback': desk.catalog.restore, 'hold': desk.catalog.hold,
-              'find': desk.find, 'outcome': desk.receipts.record_outcome, 'funnel': desk.funnel, 'citation': desk.citation}
+              'find': desk.find, 'outcome': desk.receipts.record_outcome, 'funnel': desk.funnel,
+              'citation': desk.citation, 'block': desk.record_block}
     return {path: routes[operation] for path, (_, operation) in POSTS.items()}
 
 
@@ -75,7 +80,8 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(payload)
 
     def do_GET(self):
-        path = urlsplit(self.path).path
+        parsed = urlsplit(self.path)
+        path = parsed.path
         if path == '/routes':
             response = {'GET': GETS, 'POST': {key: description for key,(description, _) in POSTS.items()}}
             self.respond(200, response)
@@ -83,6 +89,13 @@ class Handler(BaseHTTPRequestHandler):
             try:
                 getter = self.server.desk.status if path == '/healthz' else self.server.desk.activity
                 self.respond(200, getter())
+            except sqlite3.OperationalError:
+                self.respond(503, {'error': 'STORAGE_UNAVAILABLE'})
+        elif path == '/blocks':
+            try:
+                from urllib.parse import parse_qs
+                query = parse_qs(parsed.query).get('question', [''])[0]
+                self.respond(200, self.server.desk.blocks(query))
             except sqlite3.OperationalError:
                 self.respond(503, {'error': 'STORAGE_UNAVAILABLE'})
         else:
